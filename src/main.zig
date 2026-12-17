@@ -26,9 +26,9 @@ pub fn main(init: std.process.Init) !void {
     const connection = try server.accept(io);
     defer connection.close(io);
 
-    try Io.File.writeStreamingAll(
-        Io.File.stdout(),
+    var connection_writer = connection.writer(
         io,
-        "accepted new connection",
+        &.{},
     );
+    try connection_writer.interface.writeAll("+PONG\r\n");
 }
