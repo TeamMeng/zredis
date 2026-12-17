@@ -27,9 +27,16 @@ pub fn main(init: std.process.Init) !void {
     defer group.cancel(io);
 
     while (true) {
-        const connection = try server.accept(io);
-        group.async(io, handleConnection, .{ io, connection });
+        const connection = server.accept(io) catch |err| switch (err) {
+            error.Canceled => break,
+            else => return err,
+        };
+        group.concurrent(io, handleConnection, .{ io, connection }) catch {
+            connection.close(io);
+            continue;
+        };
     }
+    try group.await(io);
 }
 
 fn handleConnection(io: std.Io, connection: std.Io.net.Stream) Io.Cancelable!void {
@@ -40,6 +47,7 @@ fn handleConnection(io: std.Io, connection: std.Io.net.Stream) Io.Cancelable!voi
 }
 
 fn service(io: std.Io, connection: std.Io.net.Stream) !void {
+    defer connection.close(io);
     var read_buf: [1024]u8 = undefined;
     var connection_reader = connection.reader(io, &read_buf);
     var connection_writer = connection.writer(io, &.{});
@@ -50,6 +58,6 @@ fn service(io: std.Io, connection: std.Io.net.Stream) !void {
             error.ReadFailed => return connection_reader.err.?,
         };
         connection_reader.interface.toss(received.len);
-        try connection_writer.interface.writeAll("+PONG\r\n");
+        connection_writer.interface.writeAll("+PONG\r\n") catch return connection_writer.err.?;
     }
 }
