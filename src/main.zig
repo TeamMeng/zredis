@@ -26,9 +26,16 @@ pub fn main(init: std.process.Init) !void {
     const connection = try server.accept(io);
     defer connection.close(io);
 
-    var connection_writer = connection.writer(
-        io,
-        &.{},
-    );
-    try connection_writer.interface.writeAll("+PONG\r\n");
+    var read_buf: [1024]u8 = undefined;
+    var connection_reader = connection.reader(io, &read_buf);
+    var connection_writer = connection.writer(io, &.{});
+
+    while (true) {
+        const received = connection_reader.interface.peekGreedy(1) catch |err| switch (err) {
+            error.EndOfStream => break,
+            error.ReadFailed => break,
+        };
+        connection_reader.interface.toss(received.len);
+        try connection_writer.interface.writeAll("+PONG\r\n");
+    }
 }
