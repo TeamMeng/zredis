@@ -1,5 +1,6 @@
 const std = @import("std");
 const resp = @import("resp.zig");
+const Store = @import("store.zig").Store;
 
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -27,6 +28,9 @@ pub fn main(init: std.process.Init) !void {
     );
     defer server.deinit(io);
 
+    var store = Store.init(gpa);
+    defer store.deinit();
+
     var group: Io.Group = .init;
     defer group.cancel(io);
 
@@ -38,7 +42,7 @@ pub fn main(init: std.process.Init) !void {
         group.concurrent(
             io,
             handleConnection,
-            .{ io, connection, gpa },
+            .{ io, connection, &store, gpa },
         ) catch {
             connection.close(io);
             continue;
@@ -47,14 +51,14 @@ pub fn main(init: std.process.Init) !void {
     try group.await(io);
 }
 
-fn handleConnection(io: std.Io, connection: std.Io.net.Stream, allocator: Allocator) Io.Cancelable!void {
-    service(io, connection, allocator) catch |err| switch (err) {
+fn handleConnection(io: std.Io, connection: std.Io.net.Stream, store: *Store, allocator: Allocator) Io.Cancelable!void {
+    service(io, connection, store, allocator) catch |err| switch (err) {
         error.Canceled => return error.Canceled,
         else => {},
     };
 }
 
-fn service(io: std.Io, connection: std.Io.net.Stream, allocator: Allocator) !void {
+fn service(io: std.Io, connection: std.Io.net.Stream, store: *Store, allocator: Allocator) !void {
     defer connection.close(io);
 
     var read_buf: [1024]u8 = undefined;
@@ -73,22 +77,34 @@ fn service(io: std.Io, connection: std.Io.net.Stream, allocator: Allocator) !voi
         };
         defer value.deinit(allocator);
 
-        handleCommand(value, writer) catch return connection_writer.err.?;
+        handleCommand(
+            io,
+            allocator,
+            store,
+            value,
+            writer,
+        ) catch |err| switch (err) {
+            error.WriteFailed => return connection_writer.err.?,
+            else => return err,
+        };
         writer.flush() catch return connection_writer.err.?;
     }
 }
 
-fn handleCommand(value: resp.Value, writer: *Io.Writer) Io.Writer.Error!void {
+fn handleCommand(
+    io: Io,
+    allocator: Allocator,
+    store: *Store,
+    value: resp.Value,
+    writer: *Io.Writer,
+) !void {
     const items = switch (value) {
         .array => |maybe_items| maybe_items orelse return,
         else => return,
     };
     if (items.len == 0) return;
 
-    const cmd = switch (items[0]) {
-        .bulk_string => |maybe_s| maybe_s orelse return,
-        else => return,
-    };
+    const cmd = asBulkString(items[0]) orelse return;
 
     if (std.ascii.eqlIgnoreCase(cmd, "PING")) {
         if (items.len == 1) {
@@ -104,17 +120,50 @@ fn handleCommand(value: resp.Value, writer: *Io.Writer) Io.Writer.Error!void {
         } else {
             try resp.writeBulkString(writer, items[1].bulk_string);
         }
+    } else if (std.ascii.eqlIgnoreCase(cmd, "SET")) {
+        if (items.len != 3) {
+            try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'set' command");
+            return;
+        }
+        const key = asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
+        const val = asBulkString(items[2]) orelse return try resp.writeSimpleError(writer, "ERR invalid value");
+        try store.set(io, key, val);
+        try resp.writeSimpleString(writer, "OK");
+    } else if (std.ascii.eqlIgnoreCase(cmd, "GET")) {
+        if (items.len != 2) {
+            try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'get' command");
+            return;
+        }
+        const key = asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
+        const maybe_val = try store.getAlloc(io, allocator, key);
+        defer if (maybe_val) |v| allocator.free(v);
+        try resp.writeBulkString(writer, maybe_val);
     } else {
         try resp.writeSimpleError(writer, "ERR unknown command");
     }
 }
 
-test "handleCommand PING and ECHO" {
+fn asBulkString(v: resp.Value) ?[]const u8 {
+    return switch (v) {
+        .bulk_string => |s| s,
+        else => null,
+    };
+}
+
+test "handleCommand PING, ECHO, SET, GET" {
     const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    var store = Store.init(allocator);
+    defer store.deinit();
+
     var reader: Io.Reader = .fixed(
         "*1\r\n$4\r\nping\r\n" ++
             "*2\r\n$4\r\nPING\r\n$5\r\nhello\r\n" ++
             "*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n" ++
+            "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n" ++
+            "*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n" ++
+            "*2\r\n$3\r\nGET\r\n$7\r\nmissing\r\n" ++
             "*1\r\n$3\r\nFOO\r\n",
     );
     var out_buf: [256]u8 = undefined;
@@ -126,11 +175,11 @@ test "handleCommand PING and ECHO" {
             else => return err,
         };
         defer value.deinit(allocator);
-        try handleCommand(value, &writer);
+        try handleCommand(io, allocator, &store, value, &writer);
     }
 
     try std.testing.expectEqualStrings(
-        "+PONG\r\n$5\r\nhello\r\n$3\r\nhey\r\n-ERR unknown command\r\n",
+        "+PONG\r\n$5\r\nhello\r\n$3\r\nhey\r\n+OK\r\n$3\r\nbar\r\n$-1\r\n-ERR unknown command\r\n",
         writer.buffered(),
     );
 }
