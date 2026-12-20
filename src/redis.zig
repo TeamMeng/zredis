@@ -3,6 +3,7 @@ const Io = std.Io;
 const Store = @import("store.zig").Store;
 const Allocator = std.mem.Allocator;
 const resp = @import("resp.zig");
+const command = @import("command.zig");
 
 pub const Redis = struct {
     io: Io,
@@ -110,13 +111,6 @@ pub const Redis = struct {
         }
     }
 
-    fn asBulkString(v: resp.Value) ?[]const u8 {
-        return switch (v) {
-            .bulk_string => |s| s,
-            else => null,
-        };
-    }
-
     fn handleCommand(
         self: *Redis,
         value: resp.Value,
@@ -128,40 +122,16 @@ pub const Redis = struct {
         };
         if (items.len == 0) return;
 
-        const cmd = asBulkString(items[0]) orelse return;
+        const cmd = command.asBulkString(items[0]) orelse return;
 
         if (std.ascii.eqlIgnoreCase(cmd, "PING")) {
-            if (items.len == 1) {
-                try resp.writeSimpleString(writer, "PONG");
-            } else if (items.len == 2 and items[1] == .bulk_string) {
-                try resp.writeBulkString(writer, items[1].bulk_string);
-            } else {
-                try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'ping' command");
-            }
+            try command.ping(items, writer);
         } else if (std.ascii.eqlIgnoreCase(cmd, "ECHO")) {
-            if (items.len != 2 or items[1] != .bulk_string) {
-                try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'echo' command");
-            } else {
-                try resp.writeBulkString(writer, items[1].bulk_string);
-            }
+            try command.echo(items, writer);
         } else if (std.ascii.eqlIgnoreCase(cmd, "SET")) {
-            if (items.len != 3) {
-                try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'set' command");
-                return;
-            }
-            const key = asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
-            const val = asBulkString(items[2]) orelse return try resp.writeSimpleError(writer, "ERR invalid value");
-            try self.store.set(self.io, key, val);
-            try resp.writeSimpleString(writer, "OK");
+            try command.set(self.io, writer, items, &self.store);
         } else if (std.ascii.eqlIgnoreCase(cmd, "GET")) {
-            if (items.len != 2) {
-                try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'get' command");
-                return;
-            }
-            const key = asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
-            const maybe_val = try self.store.getAlloc(self.io, self.allocator, key);
-            defer if (maybe_val) |v| self.allocator.free(v);
-            try resp.writeBulkString(writer, maybe_val);
+            try command.get(self.io, self.allocator, writer, items, &self.store);
         } else {
             try resp.writeSimpleError(writer, "ERR unknown command");
         }

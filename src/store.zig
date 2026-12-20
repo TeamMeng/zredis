@@ -9,6 +9,7 @@ pub const Store = struct {
 
     const Entry = struct {
         value: []u8,
+        expires_at_ms: ?i64 = null,
     };
 
     pub fn init(allocator: Allocator) Store {
@@ -29,6 +30,7 @@ pub const Store = struct {
         io: Io,
         key: []const u8,
         val: []const u8,
+        ttl_ms: ?i64,
     ) !void {
         try self.mutex.lock(io);
         defer self.mutex.unlock(io);
@@ -36,15 +38,23 @@ pub const Store = struct {
         const val_copy = try self.allocator.dupe(u8, val);
         errdefer self.allocator.free(val_copy);
 
+        const expires_at_ms: ?i64 = if (ttl_ms) |ttl|
+            try std.math.add(i64, Io.Timestamp.now(io, .real).toMilliseconds(), ttl)
+        else
+            null;
+
         const gop = try self.map.getOrPut(self.allocator, key);
         if (gop.found_existing) {
             self.allocator.free(gop.value_ptr.value);
-            gop.value_ptr.* = .{ .value = val_copy };
         } else {
             errdefer self.map.removeByPtr(gop.key_ptr);
             gop.key_ptr.* = try self.allocator.dupe(u8, key);
-            gop.value_ptr.* = .{ .value = val_copy };
         }
+
+        gop.value_ptr.* = .{
+            .value = val_copy,
+            .expires_at_ms = expires_at_ms,
+        };
     }
 
     pub fn getAlloc(
@@ -57,6 +67,17 @@ pub const Store = struct {
         defer self.mutex.unlock(io);
 
         const entry = self.map.get(key) orelse return null;
+        if (entry.expires_at_ms) |expires_at| {
+            const now = Io.Timestamp.now(io, .real).toMilliseconds();
+
+            if (now >= expires_at) {
+                const kv = self.map.fetchRemove(key).?;
+                self.allocator.free(kv.key);
+                self.allocator.free(kv.value.value);
+                return null;
+            }
+        }
+
         return try allocator.dupe(u8, entry.value);
     }
 };
@@ -70,7 +91,7 @@ test "Store set and getAlloc" {
 
     try std.testing.expect(try store.getAlloc(io, allocator, "missing") == null);
 
-    try store.set(io, "foo", "bar");
+    try store.set(io, "foo", "bar", null);
     {
         const val = (try store.getAlloc(io, allocator, "foo")).?;
         defer allocator.free(val);
@@ -83,7 +104,7 @@ test "Store set and getAlloc" {
         try std.testing.expectEqualStrings("bar", val);
     }
 
-    try store.set(io, "foo", "baz");
+    try store.set(io, "foo", "baz", null);
     {
         const val = (try store.getAlloc(io, allocator, "foo")).?;
         defer allocator.free(val);
