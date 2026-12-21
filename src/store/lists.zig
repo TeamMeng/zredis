@@ -9,8 +9,8 @@ pub fn rpush(
     self: *Store,
     io: Io,
     key: []const u8,
-    val: []const u8,
-) !void {
+    val: []const []const u8,
+) !usize {
     try self.mutex.lock(io);
     defer self.mutex.unlock(io);
 
@@ -25,13 +25,15 @@ pub fn rpush(
     var value: Value = .{ .list = .empty };
     errdefer value.deinit(self.allocator);
 
-    try appendCopy(self.allocator, &value.list, val);
+    const len = try appendCopy(self.allocator, &value.list, val);
 
     try self.map.putNoClobber(
         self.allocator,
         key_copy,
         .{ .value = value },
     );
+
+    return len;
 }
 
 pub fn llen(
@@ -54,10 +56,22 @@ pub fn llen(
 fn appendCopy(
     allocator: Allocator,
     list: *List,
-    val: []const u8,
-) !void {
-    const copy = try allocator.dupe(u8, val);
-    errdefer allocator.free(copy);
+    values: []const []const u8,
+) !usize {
+    const old_len = list.len;
 
-    try list.pushBack(allocator, copy);
+    try list.ensureUnusedCapacity(allocator, values.len);
+
+    errdefer {
+        while (list.len > old_len) {
+            allocator.free(list.popBack().?);
+        }
+    }
+
+    for (values) |value| {
+        const copy = try allocator.dupe(u8, value);
+        list.pushBackAssumeCapacity(copy);
+    }
+
+    return list.len;
 }

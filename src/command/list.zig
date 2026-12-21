@@ -22,20 +22,18 @@ pub fn rpush(
     const key = command.asBulkString(items[1]) orelse
         return try resp.writeSimpleError(writer, "ERR invalid key");
     const values = try store.allocator.alloc([]const u8, items.len - 2);
+    defer store.allocator.free(values);
 
     for (items[2..], 0..) |item, i| {
         values[i] = command.asBulkString(item) orelse
             return resp.writeSimpleError(writer, "ERR invalid value");
-        store.rpush(io, key, values[i]) catch |err| switch (err) {
-            error.WrongType => return resp.writeSimpleError(
-                writer,
-                "WRONGTYPE Operation against a key holding the wrong kind of value",
-            ),
-            else => return err,
-        };
     }
 
-    const len = store.llen(io, key) catch |err| switch (err) {
+    const len = store.rpush(
+        io,
+        key,
+        values,
+    ) catch |err| switch (err) {
         error.WrongType => return resp.writeSimpleError(
             writer,
             "WRONGTYPE Operation against a key holding the wrong kind of value",
