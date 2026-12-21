@@ -49,7 +49,7 @@ pub fn lrangeAlloc(
     const entry = self.getLiveEntryLocked(io, key) orelse
         return &.{};
 
-    if (entry.value != .list) return error.WrongTpye;
+    if (entry.value != .list) return error.WrongType;
 
     const list = &entry.value.list;
 

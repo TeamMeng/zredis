@@ -44,7 +44,7 @@ pub fn rpush(
     try resp.writeInteger(writer, @intCast(len));
 }
 
-pub fn lrange(
+pub fn lrangeAlloc(
     io: Io,
     writer: *Io.Writer,
     items: []const resp.Value,
@@ -53,7 +53,7 @@ pub fn lrange(
     if (items.len != 4) {
         try resp.writeSimpleError(
             writer,
-            "ERR wrong number of arguments for 'rpush' command",
+            "ERR wrong number of arguments for 'lrange' command",
         );
         return;
     }
@@ -65,7 +65,24 @@ pub fn lrange(
     const stop = command.asInt(items[3]) orelse
         return try resp.writeSimpleError(writer, "ERR invalid stop");
 
-    const values = try store.lrangeAlloc(io, key, @intCast(start), @intCast(stop));
+    const values = store.lrangeAlloc(
+        io,
+        key,
+        @intCast(start),
+        @intCast(stop),
+    ) catch |err| switch (err) {
+        error.WrongType => return resp.writeSimpleError(
+            writer,
+            "WRONGTYPE Operation against a key holding the wrong kind of value",
+        ),
+        else => return err,
+    };
+    defer {
+        for (values) |value| {
+            store.allocator.free(value);
+        }
+        store.allocator.free(values);
+    }
 
     try resp.writeBulkStringArray(writer, values);
 }
