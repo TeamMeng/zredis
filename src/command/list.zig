@@ -11,7 +11,7 @@ pub fn rpush(
     items: []const resp.Value,
     store: *Store,
 ) !void {
-    if (items.len != 3) {
+    if (items.len < 3) {
         try resp.writeSimpleError(
             writer,
             "ERR wrong number of arguments for 'rpush' command",
@@ -21,10 +21,21 @@ pub fn rpush(
 
     const key = command.asBulkString(items[1]) orelse
         return try resp.writeSimpleError(writer, "ERR invalid key");
-    const val = command.asBulkString(items[2]) orelse
-        return try resp.writeSimpleError(writer, "ERR invalid value");
+    const values = try store.allocator.alloc([]const u8, items.len - 2);
 
-    const len = store.rpush(io, key, val) catch |err| switch (err) {
+    for (items[2..], 0..) |item, i| {
+        values[i] = command.asBulkString(item) orelse
+            return resp.writeSimpleError(writer, "ERR invalid value");
+        store.rpush(io, key, values[i]) catch |err| switch (err) {
+            error.WrongType => return resp.writeSimpleError(
+                writer,
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+            ),
+            else => return err,
+        };
+    }
+
+    const len = store.llen(io, key) catch |err| switch (err) {
         error.WrongType => return resp.writeSimpleError(
             writer,
             "WRONGTYPE Operation against a key holding the wrong kind of value",

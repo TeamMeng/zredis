@@ -10,7 +10,7 @@ pub fn rpush(
     io: Io,
     key: []const u8,
     val: []const u8,
-) !usize {
+) !void {
     try self.mutex.lock(io);
     defer self.mutex.unlock(io);
 
@@ -25,26 +25,39 @@ pub fn rpush(
     var value: Value = .{ .list = .empty };
     errdefer value.deinit(self.allocator);
 
-    const len = try appendCopy(self.allocator, &value.list, val);
+    try appendCopy(self.allocator, &value.list, val);
 
     try self.map.putNoClobber(
         self.allocator,
         key_copy,
         .{ .value = value },
     );
+}
 
-    return len;
+pub fn llen(
+    self: *Store,
+    io: Io,
+    key: []const u8,
+) !usize {
+    try self.mutex.lock(io);
+    defer self.mutex.unlock(io);
+
+    const entry = self.getLiveEntryLocked(io, key) orelse
+        return 0;
+
+    return switch (entry.value) {
+        .list => |list| list.len,
+        else => error.WrongType,
+    };
 }
 
 fn appendCopy(
     allocator: Allocator,
     list: *List,
     val: []const u8,
-) !usize {
+) !void {
     const copy = try allocator.dupe(u8, val);
     errdefer allocator.free(copy);
 
     try list.pushBack(allocator, copy);
-
-    return list.len;
 }
