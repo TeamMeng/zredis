@@ -9,6 +9,7 @@ pub const writeSimpleString = writer.writeSimpleString;
 pub const writeBulkString = writer.writeBulkString;
 pub const writeSimpleError = writer.writeSimpleError;
 pub const writeInteger = writer.writeInteger;
+pub const writeBulkStringArray = writer.writeBulkStringArray;
 
 test {
     _ = parser;

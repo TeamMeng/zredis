@@ -43,3 +43,29 @@ pub fn rpush(
 
     try resp.writeInteger(writer, @intCast(len));
 }
+
+pub fn lrange(
+    io: Io,
+    writer: *Io.Writer,
+    items: []const resp.Value,
+    store: *Store,
+) !void {
+    if (items.len != 4) {
+        try resp.writeSimpleError(
+            writer,
+            "ERR wrong number of arguments for 'rpush' command",
+        );
+        return;
+    }
+
+    const key = command.asBulkString(items[1]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid key");
+    const start = command.asInt(items[2]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid start");
+    const stop = command.asInt(items[3]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid stop");
+
+    const values = try store.lrangeAlloc(io, key, @intCast(start), @intCast(stop));
+
+    try resp.writeBulkStringArray(writer, values);
+}

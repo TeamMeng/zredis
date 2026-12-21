@@ -36,6 +36,44 @@ pub fn rpush(
     return len;
 }
 
+pub fn lrangeAlloc(
+    self: *Store,
+    io: Io,
+    key: []const u8,
+    start: usize,
+    stop: usize,
+) ![][]u8 {
+    try self.mutex.lock(io);
+    defer self.mutex.unlock(io);
+
+    const entry = self.getLiveEntryLocked(io, key) orelse
+        return &.{};
+
+    if (entry.value != .list) return error.WrongTpye;
+
+    const list = &entry.value.list;
+
+    if (start >= list.len or start > stop)
+        return &.{};
+
+    const end = @min(stop, list.len - 1) + 1;
+
+    const result = try self.allocator.alloc([]u8, end - start);
+
+    var copied: usize = 0;
+    errdefer {
+        for (result[0..copied]) |s| self.allocator.free(s);
+        self.allocator.free(result);
+    }
+
+    for (result, start..end) |*dest, i| {
+        dest.* = try self.allocator.dupe(u8, list.at(i));
+        copied += 1;
+    }
+
+    return result;
+}
+
 pub fn llen(
     self: *Store,
     io: Io,

@@ -21,6 +21,17 @@ pub fn writeBulkString(writer: *Io.Writer, s: ?[]const u8) Io.Writer.Error!void 
     }
 }
 
+pub fn writeBulkStringArray(
+    writer: *Io.Writer,
+    values: []const []const u8,
+) Io.Writer.Error!void {
+    try writer.print("*{d}\r\n", .{values.len});
+
+    for (values) |value| {
+        try writeBulkString(writer, value);
+    }
+}
+
 test "write RESP2 values" {
     var buf: [128]u8 = undefined;
     var writer: Io.Writer = .fixed(&buf);
