@@ -42,7 +42,7 @@ fn appendCopy(
     val: []const u8,
 ) !usize {
     const copy = try allocator.dupe(u8, val);
-    defer allocator.free(copy);
+    errdefer allocator.free(copy);
 
     try list.pushBack(allocator, copy);
 

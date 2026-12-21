@@ -20,8 +20,8 @@ pub fn rpush(
     }
 
     const key = command.asBulkString(items[1]) orelse
-        return try resp.writeSimpleError(writer, "ERR invalid value");
-    const val = command.asBulkString(items[1]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid key");
+    const val = command.asBulkString(items[2]) orelse
         return try resp.writeSimpleError(writer, "ERR invalid value");
 
     const len = store.rpush(io, key, val) catch |err| switch (err) {
