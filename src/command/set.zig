@@ -23,8 +23,10 @@ pub fn set(
         return try resp.writeSimpleError(writer, "ERR syntax error");
     }
 
-    const key = command.asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
-    const val = command.asBulkString(items[2]) orelse return try resp.writeSimpleError(writer, "ERR invalid value");
+    const key = command.asBulkString(items[1]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid key");
+    const val = command.asBulkString(items[2]) orelse
+        return try resp.writeSimpleError(writer, "ERR invalid value");
     var ttl_ms: ?i64 = null;
 
     if (items.len == 5) {
@@ -77,7 +79,11 @@ pub fn get(
         return;
     }
     const key = command.asBulkString(items[1]) orelse return try resp.writeSimpleError(writer, "ERR invalid key");
-    const maybe_val = try store.getAlloc(io, allocator, key);
+    const maybe_val = store.getAlloc(io, allocator, key) catch |err|
+        switch (err) {
+            error.WrongType => return resp.writeSimpleError(writer, "WRONGTYPE Operation against a key holding the wrong kind of value"),
+            else => return err,
+        };
     defer if (maybe_val) |v| allocator.free(v);
     try resp.writeBulkString(writer, maybe_val);
 }

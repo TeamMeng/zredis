@@ -122,18 +122,17 @@ pub const Redis = struct {
         };
         if (items.len == 0) return;
 
-        const cmd = command.asBulkString(items[0]) orelse return;
+        const name = command.asBulkString(items[0]) orelse return;
 
-        if (std.ascii.eqlIgnoreCase(cmd, "PING")) {
-            try command.ping(items, writer);
-        } else if (std.ascii.eqlIgnoreCase(cmd, "ECHO")) {
-            try command.echo(items, writer);
-        } else if (std.ascii.eqlIgnoreCase(cmd, "SET")) {
-            try command.set(self.io, writer, items, &self.store);
-        } else if (std.ascii.eqlIgnoreCase(cmd, "GET")) {
-            try command.get(self.io, self.allocator, writer, items, &self.store);
-        } else {
-            try resp.writeSimpleError(writer, "ERR unknown command");
+        const cmd = command.parse(name) orelse
+            return resp.writeSimpleError(writer, "ERR unknown command");
+
+        switch (cmd) {
+            .ping => try command.ping(items, writer),
+            .echo => try command.echo(items, writer),
+            .set => try command.set(self.io, writer, items, &self.store),
+            .get => try command.get(self.io, self.allocator, writer, items, &self.store),
+            .rpush => try command.rpush(self.io, writer, items, &self.store),
         }
     }
 };
