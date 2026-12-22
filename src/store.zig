@@ -55,4 +55,5 @@ pub const Store = struct {
     pub const lpush = lists.lpush;
     pub const llen = lists.llen;
     pub const lrangeAlloc = lists.lrangeAlloc;
+    pub const lpop = lists.lpop;
 };
