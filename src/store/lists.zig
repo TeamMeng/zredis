@@ -5,18 +5,42 @@ const Store = @import("../store.zig").Store;
 const List = @import("value.zig").List;
 const Value = @import("value.zig").Value;
 
+const Side = enum {
+    left,
+    right,
+};
+
 pub fn rpush(
     self: *Store,
     io: Io,
     key: []const u8,
     val: []const []const u8,
 ) !usize {
+    return push(self, io, key, val, .right);
+}
+
+pub fn lpush(
+    self: *Store,
+    io: Io,
+    key: []const u8,
+    val: []const []const u8,
+) !usize {
+    return push(self, io, key, val, .left);
+}
+
+fn push(
+    self: *Store,
+    io: Io,
+    key: []const u8,
+    val: []const []const u8,
+    side: Side,
+) !usize {
     try self.mutex.lock(io);
     defer self.mutex.unlock(io);
 
     if (self.getLiveEntryLocked(io, key)) |entry| {
         if (entry.value != .list) return error.WrongType;
-        return appendCopy(self.allocator, &entry.value.list, val);
+        return pushCopies(self.allocator, &entry.value.list, val, side);
     }
 
     const key_copy = try self.allocator.dupe(u8, key);
@@ -25,7 +49,7 @@ pub fn rpush(
     var value: Value = .{ .list = .empty };
     errdefer value.deinit(self.allocator);
 
-    const len = try appendCopy(self.allocator, &value.list, val);
+    const len = try pushCopies(self.allocator, &value.list, val, side);
 
     try self.map.putNoClobber(
         self.allocator,
@@ -102,10 +126,11 @@ pub fn llen(
     };
 }
 
-fn appendCopy(
+fn pushCopies(
     allocator: Allocator,
     list: *List,
     values: []const []const u8,
+    side: Side,
 ) !usize {
     const old_len = list.len;
 
@@ -113,13 +138,21 @@ fn appendCopy(
 
     errdefer {
         while (list.len > old_len) {
-            allocator.free(list.popBack().?);
+            const item = switch (side) {
+                .left => list.popFront().?,
+                .right => list.popBack().?,
+            };
+            allocator.free(item);
         }
     }
 
     for (values) |value| {
         const copy = try allocator.dupe(u8, value);
-        list.pushBackAssumeCapacity(copy);
+
+        switch (side) {
+            .left => list.pushFrontAssumeCapacity(copy),
+            .right => list.pushBackAssumeCapacity(copy),
+        }
     }
 
     return list.len;

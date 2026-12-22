@@ -5,16 +5,41 @@ const command = @import("../command.zig");
 
 const Io = std.Io;
 
+const PushCommand = enum {
+    lpush,
+    rpush,
+};
+
 pub fn rpush(
     io: Io,
     writer: *Io.Writer,
     items: []const resp.Value,
     store: *Store,
 ) !void {
+    return push(io, writer, items, store, .rpush);
+}
+
+pub fn lpush(
+    io: Io,
+    writer: *Io.Writer,
+    items: []const resp.Value,
+    store: *Store,
+) !void {
+    return push(io, writer, items, store, .lpush);
+}
+
+fn push(
+    io: Io,
+    writer: *Io.Writer,
+    items: []const resp.Value,
+    store: *Store,
+    comptime cmd: PushCommand,
+) !void {
     if (items.len < 3) {
         try resp.writeSimpleError(
             writer,
-            "ERR wrong number of arguments for 'rpush' command",
+            "ERR wrong number of arguments for '" ++
+                @tagName(cmd) ++ "' command",
         );
         return;
     }
@@ -29,17 +54,16 @@ pub fn rpush(
             return resp.writeSimpleError(writer, "ERR invalid value");
     }
 
-    const len = store.rpush(
-        io,
-        key,
-        values,
-    ) catch |err| switch (err) {
+    const len = (switch (cmd) {
+        .lpush => store.lpush(io, key, values),
+        .rpush => store.rpush(io, key, values),
+    } catch |err| switch (err) {
         error.WrongType => return resp.writeSimpleError(
             writer,
             "WRONGTYPE Operation against a key holding the wrong kind of value",
         ),
         else => return err,
-    };
+    });
 
     try resp.writeInteger(writer, @intCast(len));
 }
