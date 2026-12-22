@@ -130,7 +130,8 @@ pub fn lpop(
     self: *Store,
     io: Io,
     key: []const u8,
-) !?[]u8 {
+    count: usize,
+) !?[][]u8 {
     try self.mutex.lock(io);
     defer self.mutex.unlock(io);
 
@@ -140,7 +141,13 @@ pub fn lpop(
     if (entry.value != .list) return error.WrongType;
 
     const list = &entry.value.list;
-    const item = list.popFront();
+    const n = @min(count, list.len);
+
+    const values = try self.allocator.alloc([]u8, n);
+
+    for (values) |*value| {
+        value.* = list.popFront().?;
+    }
 
     if (list.len == 0) {
         var kv = self.map.fetchRemove(key).?;
@@ -148,7 +155,7 @@ pub fn lpop(
         kv.value.value.deinit(self.allocator);
     }
 
-    return item;
+    return values;
 }
 
 fn pushCopies(
