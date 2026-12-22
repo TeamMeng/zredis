@@ -7,7 +7,7 @@ pub const get = strings.get;
 pub const ping = @import("command/ping.zig").ping;
 pub const echo = @import("command/echo.zig").echo;
 pub const rpush = @import("command/list.zig").rpush;
-pub const lrange = @import("command/list.zig").lrange;
+pub const lrangeAlloc = @import("command/list.zig").lrangeAlloc;
 
 pub const Command = enum {
     ping,
