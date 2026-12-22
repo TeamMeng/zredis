@@ -126,6 +126,31 @@ pub fn llen(
     };
 }
 
+pub fn lpop(
+    self: *Store,
+    io: Io,
+    key: []const u8,
+) !?[]u8 {
+    try self.mutex.lock(io);
+    defer self.mutex.unlock(io);
+
+    const entry = self.getLiveEntryLocked(io, key) orelse
+        return null;
+
+    if (entry.value != .list) return error.WrongType;
+
+    const list = &entry.value.list;
+    const item = list.popFront();
+
+    if (list.len == 0) {
+        var kv = self.map.fetchRemove(key).?;
+        self.allocator.free(kv.key);
+        kv.value.value.deinit(self.allocator);
+    }
+
+    return item;
+}
+
 fn pushCopies(
     allocator: Allocator,
     list: *List,

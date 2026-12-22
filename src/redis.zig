@@ -136,6 +136,7 @@ pub const Redis = struct {
             .lpush => try command.lpush(self.io, writer, items, &self.store),
             .lrange => try command.lrangeAlloc(self.io, writer, items, &self.store),
             .llen => try command.llen(self.io, writer, items, &self.store),
+            .lpop => try command.lpop(self.io, writer, items, &self.store),
         }
     }
 };
