@@ -40,8 +40,8 @@ pub fn lrangeAlloc(
     self: *Store,
     io: Io,
     key: []const u8,
-    start: usize,
-    stop: usize,
+    start: i64,
+    stop: i64,
 ) ![][]u8 {
     try self.mutex.lock(io);
     defer self.mutex.unlock(io);
@@ -52,13 +52,24 @@ pub fn lrangeAlloc(
     if (entry.value != .list) return error.WrongType;
 
     const list = &entry.value.list;
+    const len: i64 = @intCast(list.len);
 
-    if (start >= list.len or start > stop)
-        return &.{};
+    const first = if (start < 0)
+        @max(0, len + start)
+    else
+        start;
 
-    const end = @min(stop, list.len - 1) + 1;
+    const last = if (stop < 0)
+        len + stop
+    else
+        @min(stop, len - 1);
 
-    const result = try self.allocator.alloc([]u8, end - start);
+    if (first > last) return &.{};
+
+    const begin: usize = @intCast(first);
+    const end: usize = @intCast(last + 1);
+
+    const result = try self.allocator.alloc([]u8, end - begin);
 
     var copied: usize = 0;
     errdefer {
@@ -66,7 +77,7 @@ pub fn lrangeAlloc(
         self.allocator.free(result);
     }
 
-    for (result, start..end) |*dest, i| {
+    for (result, begin..end) |*dest, i| {
         dest.* = try self.allocator.dupe(u8, list.at(i));
         copied += 1;
     }

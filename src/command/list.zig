@@ -68,8 +68,8 @@ pub fn lrangeAlloc(
     const values = store.lrangeAlloc(
         io,
         key,
-        @intCast(start),
-        @intCast(stop),
+        start,
+        stop,
     ) catch |err| switch (err) {
         error.WrongType => return resp.writeSimpleError(
             writer,
