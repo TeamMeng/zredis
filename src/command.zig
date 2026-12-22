@@ -9,6 +9,7 @@ pub const echo = @import("command/echo.zig").echo;
 pub const rpush = @import("command/list.zig").rpush;
 pub const lpush = @import("command/list.zig").lpush;
 pub const lrangeAlloc = @import("command/list.zig").lrangeAlloc;
+pub const llen = @import("command/list.zig").llen;
 
 pub const Command = enum {
     ping,
@@ -18,6 +19,7 @@ pub const Command = enum {
     rpush,
     lpush,
     lrange,
+    llen,
 };
 
 const command_map = std.StaticStringMapWithEql(
