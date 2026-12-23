@@ -101,7 +101,7 @@ pub const Redis = struct {
             };
             defer value.deinit(self.allocator);
 
-            self.handleCommand(value, writer) catch |err|
+            self.handleCommand(value, reader, writer) catch |err|
                 switch (err) {
                     error.WriteFailed => return connection_writer.err.?,
                     else => return err,
@@ -114,6 +114,7 @@ pub const Redis = struct {
     fn handleCommand(
         self: *Redis,
         value: resp.Value,
+        reader: *Io.Reader,
         writer: *Io.Writer,
     ) !void {
         const items = switch (value) {
@@ -137,6 +138,47 @@ pub const Redis = struct {
             .lrange => try command.lrangeAlloc(self.io, writer, items, &self.store),
             .llen => try command.llen(self.io, writer, items, &self.store),
             .lpop => try command.lpop(self.io, writer, items, &self.store),
+            .blpop => try self.blockingPop(reader, writer, items),
+        }
+    }
+
+    fn blockingPop(
+        self: *Redis,
+        reader: *Io.Reader,
+        writer: *Io.Writer,
+        items: []const resp.Value,
+    ) !void {
+        // Detect EOF while blocked so a disconnected client won't take the next push.
+        var wait: Store.PopWait = .{};
+        var monitor = try self.io.concurrent(readAhead, .{ self, reader, &wait });
+        defer monitor.cancel(self.io);
+        try command.blpop(self.io, writer, items, &self.store, &wait);
+    }
+
+    fn readAhead(self: *Redis, reader: *Io.Reader, wait: *Store.PopWait) void {
+        // Preserve pipelined requests for service(). Stop reading when the buffer fills.
+        while (reader.bufferedLen() < reader.buffer.len) {
+            reader.fillMore() catch {
+                wait.disconnect(&self.store, self.io);
+                return;
+            };
         }
     }
 };
+
+test "BLPOP cancels its wait when the client disconnects" {
+    var redis = Redis.init(std.testing.io, std.testing.allocator);
+    defer redis.deinit();
+    var buf: [64]u8 = undefined;
+    var request: Io.Reader = .fixed("*3\r\n$5\r\nbLpOp\r\n$1\r\nq\r\n$1\r\n0\r\n");
+    const value = try resp.parse(redis.allocator, &request);
+    defer value.deinit(redis.allocator);
+
+    var empty: [16]u8 = undefined;
+    var client = std.testing.Reader.init(&empty, &.{});
+    var writer: Io.Writer = .fixed(&buf);
+    try std.testing.expectError(error.EndOfStream, redis.handleCommand(value, &client.interface, &writer));
+    try std.testing.expect(redis.store.waiters.first == null);
+    _ = try redis.store.rpush(redis.io, "q", &.{"next"});
+    try std.testing.expectEqual(@as(usize, 1), try redis.store.llen(redis.io, "q"));
+}

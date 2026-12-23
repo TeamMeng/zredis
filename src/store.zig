@@ -11,6 +11,8 @@ pub const Store = struct {
     mutex: Io.Mutex = .init,
     map: std.StringHashMapUnmanaged(Entry) = .empty,
 
+    waiters: std.DoublyLinkedList = .{},
+
     const Entry = struct {
         value: Value,
         expires_at_ms: ?i64 = null,
@@ -56,4 +58,7 @@ pub const Store = struct {
     pub const llen = lists.llen;
     pub const lrangeAlloc = lists.lrangeAlloc;
     pub const lpop = lists.lpop;
+    pub const blpop = lists.blpop;
+    pub const PopWait = lists.PopWait;
+    pub const blpopWithWait = lists.blpopWithWait;
 };
