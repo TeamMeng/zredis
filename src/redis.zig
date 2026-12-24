@@ -139,6 +139,7 @@ pub const Redis = struct {
             .llen => try command.llen(self.io, writer, items, &self.store),
             .lpop => try command.lpop(self.io, writer, items, &self.store),
             .blpop => try self.blockingPop(reader, writer, items),
+            .type => try command.keyType(self.io, items, writer, &self.store),
         }
     }
 
