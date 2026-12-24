@@ -50,6 +50,20 @@ pub const Store = struct {
         return null;
     }
 
+    pub fn keyType(
+        self: *Store,
+        io: Io,
+        key: []const u8,
+    ) !?std.meta.Tag(Value) {
+        try self.mutex.lock(io);
+        defer self.mutex.unlock(io);
+
+        const entry = self.getLiveEntryLocked(io, key) orelse
+            return null;
+
+        return std.meta.activeTag(entry.value);
+    }
+
     pub const set = strings.set;
     pub const getAlloc = strings.getAlloc;
 
