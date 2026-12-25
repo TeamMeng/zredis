@@ -21,7 +21,7 @@ pub fn xadd(
     const id = command.asBulkString(items[2]) orelse
         return try resp.writeSimpleError(writer, "ERR invalid id");
 
-    const streamId = parse(id) catch
+    const input = parse(id) catch
         return resp.writeSimpleError(
             writer,
             "ERR Invalid stream ID specified as stream command argument",
@@ -42,7 +42,12 @@ pub fn xadd(
         };
     }
 
-    const result = store.xadd(io, key, streamId, fields) catch |err| switch (err) {
+    const result = store.xadd(
+        io,
+        key,
+        input,
+        fields,
+    ) catch |err| switch (err) {
         error.WrongType => return resp.writeSimpleError(
             writer,
             "WRONGTYPE Operation against a key holding the wrong kind of value",
@@ -54,6 +59,10 @@ pub fn xadd(
         error.StreamIdNotGreater => return resp.writeSimpleError(
             writer,
             "ERR The ID specified in XADD is equal or smaller than the target stream top item",
+        ),
+        error.StreamIdExhausted => return resp.writeSimpleError(
+            writer,
+            "ERR The stream has exhausted the last possible ID, unable to add more items",
         ),
         else => return err,
     };
@@ -69,22 +78,43 @@ pub fn xadd(
     try resp.writeBulkString(writer, reply);
 }
 
-pub fn parse(raw: []const u8) !Stream.StreamId {
+pub fn parse(raw: []const u8) !Stream.StreamIdInput {
+    if (std.mem.eql(u8, raw, "*"))
+        return .auto;
+
     var iter = std.mem.splitScalar(u8, raw, '-');
 
-    const ms = iter.first();
-    const seq = iter.next() orelse return error.InvalidStreamId;
+    const ms = try parseNumber(iter.first());
+    const seq = iter.next() orelse "0";
 
     if (iter.next() != null)
         return error.InvalidStreamId;
 
-    if (ms.len == 0 or seq.len == 0)
-        return error.InvalidStreamId;
+    if (std.mem.eql(u8, seq, "*"))
+        return .{ .auto_seq = ms };
 
     return .{
-        .ms = std.fmt.parseUnsigned(u64, ms, 10) catch
-            return error.InvalidStreamId,
-        .seq = std.fmt.parseUnsigned(u64, seq, 10) catch
-            return error.InvalidStreamId,
+        .explicit = .{
+            .ms = ms,
+            .seq = try parseNumber(seq),
+        },
     };
+}
+
+fn parseNumber(raw: []const u8) !u64 {
+    const digits = if (raw.len != 0 and raw[0] == '+')
+        raw[1..]
+    else
+        raw;
+
+    if (digits.len == 0)
+        return error.InvalidStreamId;
+
+    for (digits) |c| {
+        if (!std.ascii.isDigit(c))
+            return error.InvalidStreamId;
+    }
+
+    return std.fmt.parseUnsigned(u64, digits, 10) catch
+        return error.InvalidStreamId;
 }
