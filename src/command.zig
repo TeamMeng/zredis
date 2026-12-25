@@ -13,6 +13,7 @@ pub const llen = @import("command/list.zig").llen;
 pub const lpop = @import("command/list.zig").lpop;
 pub const blpop = @import("command/list.zig").blpop;
 pub const keyType = @import("command/type.zig").keyType;
+pub const xadd = @import("command/stream.zig").xadd;
 
 pub const Command = enum {
     ping,
@@ -26,6 +27,7 @@ pub const Command = enum {
     lpop,
     blpop,
     type,
+    xadd,
 };
 
 const command_map = std.StaticStringMapWithEql(

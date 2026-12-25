@@ -51,6 +51,7 @@ pub fn getAlloc(
     return switch (entry.value) {
         .string => |s| try allocator.dupe(u8, s),
         .list => error.WrongType,
+        .stream => error.WrongType,
     };
 }
 
