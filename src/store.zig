@@ -5,6 +5,7 @@ const Io = std.Io;
 const Value = @import("store/value.zig").Value;
 const strings = @import("store/strings.zig");
 const lists = @import("store/lists.zig");
+const stream = @import("store/stream.zig");
 
 pub const Store = struct {
     allocator: Allocator,
@@ -75,4 +76,5 @@ pub const Store = struct {
     pub const blpop = lists.blpop;
     pub const PopWait = lists.PopWait;
     pub const blpopWithWait = lists.blpopWithWait;
+    pub const xadd = stream.xadd;
 };
