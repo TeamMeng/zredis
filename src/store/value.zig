@@ -1,6 +1,7 @@
 const std = @import("std");
-pub const Stream = @import("stream.zig").Stream;
 const Allocator = std.mem.Allocator;
+
+const Stream = @import("streams.zig").Stream;
 
 pub const List = std.Deque([]u8);
 

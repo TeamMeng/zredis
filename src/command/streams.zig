@@ -2,7 +2,7 @@ const std = @import("std");
 const resp = @import("../resp.zig");
 const command = @import("../command.zig");
 const Store = @import("../store.zig").Store;
-const Stream = @import("../store/stream.zig");
+const streams = @import("../store/streams.zig");
 
 const Io = std.Io;
 
@@ -29,7 +29,7 @@ pub fn xadd(
 
     const count = (items.len - 3) / 2;
 
-    const fields = try store.allocator.alloc(Stream.Field, count);
+    const fields = try store.allocator.alloc(streams.Field, count);
     defer store.allocator.free(fields);
 
     for (fields, 0..) |*field, i| {
@@ -78,7 +78,7 @@ pub fn xadd(
     try resp.writeBulkString(writer, reply);
 }
 
-pub fn parse(raw: []const u8) !Stream.StreamIdInput {
+pub fn parse(raw: []const u8) !streams.StreamIdInput {
     if (std.mem.eql(u8, raw, "*"))
         return .auto;
 

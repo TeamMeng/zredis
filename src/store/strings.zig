@@ -1,59 +1,8 @@
 const std = @import("std");
-const Io = std.Io;
-const Allocator = std.mem.Allocator;
 const Store = @import("../store.zig").Store;
-const Value = @import("value.zig").Value;
 
-pub fn set(
-    self: *Store,
-    io: Io,
-    key: []const u8,
-    val: []const u8,
-    ttl_ms: ?i64,
-) !void {
-    try self.mutex.lock(io);
-    defer self.mutex.unlock(io);
-
-    const val_copy = try self.allocator.dupe(u8, val);
-    errdefer self.allocator.free(val_copy);
-
-    const expires_at_ms: ?i64 = if (ttl_ms) |ttl|
-        try std.math.add(i64, Io.Timestamp.now(io, .real).toMilliseconds(), ttl)
-    else
-        null;
-
-    const gop = try self.map.getOrPut(self.allocator, key);
-    if (gop.found_existing) {
-        gop.value_ptr.value.deinit(self.allocator);
-    } else {
-        errdefer self.map.removeByPtr(gop.key_ptr);
-        gop.key_ptr.* = try self.allocator.dupe(u8, key);
-    }
-
-    gop.value_ptr.* = .{
-        .value = .{ .string = val_copy },
-        .expires_at_ms = expires_at_ms,
-    };
-}
-
-pub fn getAlloc(
-    self: *Store,
-    io: Io,
-    allocator: Allocator,
-    key: []const u8,
-) !?[]u8 {
-    try self.mutex.lock(io);
-    defer self.mutex.unlock(io);
-
-    const entry = self.getLiveEntryLocked(io, key) orelse
-        return null;
-
-    return switch (entry.value) {
-        .string => |s| try allocator.dupe(u8, s),
-        .list => error.WrongType,
-        .stream => error.WrongType,
-    };
-}
+pub const set = @import("strings/set.zig").set;
+pub const getAlloc = @import("strings/get.zig").getAlloc;
 
 test "Store set and getAlloc" {
     const allocator = std.testing.allocator;
