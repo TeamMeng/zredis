@@ -12,7 +12,7 @@ pub fn keyType(
     store: *Store,
 ) !void {
     if (items.len != 2) {
-        try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'echo' command");
+        try resp.writeSimpleError(writer, "ERR wrong number of arguments for 'type' command");
         return;
     }
 
