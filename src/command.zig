@@ -1,18 +1,25 @@
 const std = @import("std");
 const resp = @import("resp.zig");
-const strings = @import("command/set.zig");
+
+const strings = @import("command/strings.zig");
+const connection = @import("command/connection.zig");
+const lists = @import("command/lists.zig");
+const types = @import("command/types.zig");
 
 pub const set = strings.set;
 pub const get = strings.get;
-pub const ping = @import("command/ping.zig").ping;
-pub const echo = @import("command/echo.zig").echo;
-pub const rpush = @import("command/list.zig").rpush;
-pub const lpush = @import("command/list.zig").lpush;
-pub const lrangeAlloc = @import("command/list.zig").lrangeAlloc;
-pub const llen = @import("command/list.zig").llen;
-pub const lpop = @import("command/list.zig").lpop;
-pub const blpop = @import("command/list.zig").blpop;
-pub const keyType = @import("command/type.zig").keyType;
+
+pub const echo = connection.echo;
+pub const ping = connection.ping;
+
+pub const rpush = lists.rpush;
+pub const lpush = lists.lpush;
+pub const lrange = lists.lrange;
+pub const llen = lists.llen;
+pub const lpop = lists.lpop;
+pub const blpop = lists.blpop;
+
+pub const keyType = types.keyType;
 pub const xadd = @import("command/streams.zig").xadd;
 
 pub const Command = enum {
