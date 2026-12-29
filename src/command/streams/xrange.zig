@@ -19,7 +19,7 @@ pub fn xrange(
 
     const key = command.asBulkString(items[1]) orelse
         return resp.writeSimpleError(writer, "ERR Invalid key");
-    const invalid_id = "ERR Invalid stream ID specified as stream command arguments";
+    const invalid_id = "ERR Invalid stream ID specified as stream command argument";
     const raw_start = command.asBulkString(items[2]) orelse
         return resp.writeSimpleError(writer, invalid_id);
     const raw_end = command.asBulkString(items[3]) orelse
