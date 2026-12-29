@@ -77,4 +77,5 @@ pub const Store = struct {
     pub const PopWait = lists.PopWait;
     pub const blpopWithWait = lists.blpopWithWait;
     pub const xadd = streams.xadd;
+    pub const xrangeAlloc = streams.xrangeAlloc;
 };

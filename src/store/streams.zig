@@ -10,3 +10,4 @@ pub const Field = entries.Field;
 pub const StreamEntry = entries.StreamEntry;
 
 pub const xadd = @import("streams/xadd.zig").xadd;
+pub const xrangeAlloc = @import("streams/xrange.zig").xrangeAlloc;
