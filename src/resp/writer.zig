@@ -1,6 +1,13 @@
 const std = @import("std");
 const Io = std.Io;
 
+pub fn writeArrayHeader(
+    writer: *Io.Writer,
+    len: usize,
+) Io.Writer.Error!void {
+    try writer.print("*{d}\r\n", .{len});
+}
+
 pub fn writeSimpleString(writer: *Io.Writer, s: []const u8) Io.Writer.Error!void {
     try writer.print("+{s}\r\n", .{s});
 }
@@ -25,7 +32,7 @@ pub fn writeBulkStringArray(
     writer: *Io.Writer,
     values: []const []const u8,
 ) Io.Writer.Error!void {
-    try writer.print("*{d}\r\n", .{values.len});
+    try writeArrayHeader(writer, values.len);
 
     for (values) |value| {
         try writeBulkString(writer, value);

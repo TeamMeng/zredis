@@ -5,6 +5,7 @@ const strings = @import("command/strings.zig");
 const connection = @import("command/connection.zig");
 const lists = @import("command/lists.zig");
 const types = @import("command/types.zig");
+const streams = @import("command/streams.zig");
 
 pub const set = strings.set;
 pub const get = strings.get;
@@ -20,7 +21,9 @@ pub const lpop = lists.lpop;
 pub const blpop = lists.blpop;
 
 pub const keyType = types.keyType;
-pub const xadd = @import("command/streams.zig").xadd;
+
+pub const xadd = streams.xadd;
+pub const xrange = streams.xrange;
 
 pub const Command = enum {
     ping,
@@ -35,6 +38,7 @@ pub const Command = enum {
     blpop,
     type,
     xadd,
+    xrange,
 };
 
 const command_map = std.StaticStringMapWithEql(
